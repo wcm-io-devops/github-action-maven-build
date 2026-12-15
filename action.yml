@@ -13,12 +13,30 @@ inputs:
     description: Maven executable
     required: false
     default: mvn    
-  maven-verify-args:
-    description: Maven goals and command line parameter to verify the build
+  maven-goals:
+    description: Maven goals to execute (whitespace separated)
     required: false
-    default: -s ./.maven-settings.xml --ignore-transitive-repositories -Pcontinuous-integration -B clean verify
+    default: clean verify
+  maven-args:
+    description: >-
+      Maven command line parameters, one per line (whitespace-separated tokens also work;
+      use quotes for values containing spaces). Passed before the goals.
+    required: false
+    default: |
+      -s ./.maven-settings.xml
+      --ignore-transitive-repositories
+      -Pcontinuous-integration
+      -B
+  maven-verify-args:
+    description: >-
+      DEPRECATED: use maven-goals and maven-args instead.
+      If set, it replaces both maven-goals and maven-args (legacy behavior).
+    required: false
   maven-additional-args:
-    description: Additional maven goals or command line parameters to be added to all maven calls
+    description: >-
+      Additional maven command line parameters, added to the defaults of maven-args instead of replacing them.
+      Inserted between maven-args and maven-goals. When the deprecated maven-verify-args is used,
+      it is appended after it instead (legacy behavior).
     required: false
 
 runs:
@@ -54,8 +72,17 @@ runs:
     - name: Build and verify
       env:
         MAVEN_EXECUTABLE: ${{ inputs.maven-executable }}
-        BUILD_ARGS: ${{ inputs.maven-verify-args }} ${{ inputs.maven-additional-args }}
+        MAVEN_GOALS: ${{ inputs.maven-goals }}
+        MAVEN_ARGS_INPUT: ${{ inputs.maven-args }}
+        MAVEN_VERIFY_ARGS: ${{ inputs.maven-verify-args }}
+        MAVEN_ADDITIONAL_ARGS: ${{ inputs.maven-additional-args }}
       run: |
+        if [[ -n "$MAVEN_VERIFY_ARGS" ]]; then
+          echo "::warning::Input 'maven-verify-args' is deprecated, use 'maven-goals' and 'maven-args' instead."
+          BUILD_ARGS="$MAVEN_VERIFY_ARGS $MAVEN_ADDITIONAL_ARGS"
+        else
+          BUILD_ARGS="$MAVEN_ARGS_INPUT"$'\n'"$MAVEN_ADDITIONAL_ARGS"$'\n'"$MAVEN_GOALS"
+        fi
         args=()
         while IFS= read -r arg; do args+=("$arg"); done < <(xargs -r printf '%s\n' <<< "$BUILD_ARGS")
         "$MAVEN_EXECUTABLE" "${args[@]}"
